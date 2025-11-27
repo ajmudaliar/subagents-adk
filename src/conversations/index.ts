@@ -1,69 +1,90 @@
-import { Conversation, z } from "@botpress/runtime";
-import { MultiAgentOrchestrator } from "../orchestrator";
-import { MainAgent, HRAgent, ITAgent, SalesAgent } from "../agents";
+import { Conversation, context } from "@botpress/runtime";
+import { hrAgent, itAgent, salesAgent } from "../agents";
 
-// Initialize all agents
-const agents = [MainAgent, HRAgent, ITAgent, SalesAgent];
-
+/**
+ * Main Orchestrator
+ *
+ * This conversation handler acts as the orchestrator in the multi-agent system.
+ * It follows the Claude Code pattern:
+ *
+ * 1. Only the orchestrator talks to the user
+ * 2. Subagents run in isolated contexts (separate execute() loops)
+ * 3. Subagents return results, not full conversation
+ * 4. Orchestrator synthesizes results into user-friendly responses
+ */
 export default new Conversation({
   channel: "chat.channel",
 
-  // State to persist the current agent across messages
-  state: z.object({
-    currentAgent: z.string().default("main"),
-  }),
+  handler: async ({ execute, conversation }) => {
+    // Store execute function in context for subagents to use
+    // @ts-expect-error - HACK to access execute outside of Conversation Handler.
+    context.set("execute", execute);
 
-  handler: async ({ message, state, conversation, execute }) => {
-    // Ensure we have a valid agent name, default to "main" if undefined
-    const currentAgentName = state.currentAgent || "main";
+    // Debug helper
+    const debug = async (msg: string) => {
+      await conversation.send({ type: "text", payload: { text: `[>] ${msg}` } });
+    };
+    await execute({
+      instructions: `You are an orchestrator that routes user requests to specialist agents.
 
-    // Debug: show current agent
-    await conversation.send({
-      type: "text",
-      payload: { text: `🤖 [${currentAgentName.toUpperCase()}]` },
+## WHEN TO DELEGATE
+Delegate to a specialist ONLY when the user has a specific task or question in their domain:
+- **hr_agent**: vacation booking, leave balance, benefits, HR policies
+- **it_agent**: password resets, system status, support tickets, IT policies
+- **sales_agent**: promotions, products, quotes, orders
+
+## WHEN NOT TO DELEGATE
+Handle these yourself - do NOT delegate:
+- Greetings ("hey", "hi", "hello")
+- General questions ("what can you help with?")
+- Clarifying what the user needs
+- Chitchat or off-topic conversation
+
+## RULES
+1. For domain tasks → delegate immediately, let specialist determine what info they need
+2. If specialist returns needsInput=true → ask user the specialist's questions
+3. Present specialist results naturally
+4. Stay invisible - don't mention "agents" or "delegating"
+
+## Flow
+1. User makes request → Immediately delegate to appropriate specialist
+2. Specialist returns result → Present it naturally to user
+3. Specialist returns needsInput=true → Ask user the specialist's questions, then call specialist again with context
+
+## Example
+User: "I want to book vacation"
+You: [Call hr_agent with task="book vacation for user"]
+HR returns: { needsInput: true, questions: ["What is your employee ID?", "What dates?"] }
+You: "I'd be happy to help! Could you provide your employee ID and the dates you'd like off?"
+User: "EMP123, Dec 20-25"
+You: [Call hr_agent with task="book vacation" and context={ employeeId: "EMP123", dates: "Dec 20-25" }]
+HR returns: { success: true, result: "Vacation booked", data: { confirmationId: "VAC-123" } }
+You: "Your vacation has been booked! Confirmation: VAC-123"
+`,
+      tools: [hrAgent.asTool(), itAgent.asTool(), salesAgent.asTool()],
+      hooks: {
+        onBeforeTool: async ({ tool, input }) => {
+          if (tool.name.endsWith("_agent")) {
+            const agentName = tool.name.replace("_agent", "").toUpperCase();
+            await debug(`🟡 ${agentName} ← ${(input as any).task}`);
+          }
+        },
+        onAfterTool: async ({ tool, output }) => {
+          if (tool.name.endsWith("_agent")) {
+            const agentName = tool.name.replace("_agent", "").toUpperCase();
+            const out = output as any;
+            // Show subagent tool calls
+            if (out?.data?.debugLog?.length) {
+              for (const log of out.data.debugLog) {
+                await debug(`   ${log}`);
+              }
+            }
+            // Show result: 🟢 success, ⚪️ needs input, 🔴 error
+            const status = out?.success ? "🟢" : out?.needsInput ? "⚪️" : "🔴";
+            await debug(`${status} ${agentName} → ${out?.result}`);
+          }
+        },
+      },
     });
-
-    // Create orchestrator with persisted agent state
-    const orchestrator = new MultiAgentOrchestrator(agents, currentAgentName);
-
-    // Get current agent's context
-    const currentAgent = orchestrator.currentAgent;
-
-    // Execute with the current agent's configuration
-    const result = await execute({
-      instructions: orchestrator.buildInstructions(),
-      tools: currentAgent.tools || [],
-      exits: orchestrator.getAllExits(),
-    });
-
-    // Check the inner result for exit info
-    const innerResult = (result as any)?.result;
-
-    if (innerResult && "exit" in innerResult) {
-      const exitName = innerResult.exit?.name;
-
-      if (exitName && exitName.startsWith("handoff_")) {
-        const exitOutput = innerResult.output || innerResult.result;
-        const fromAgent = orchestrator.currentAgentName;
-        orchestrator.handleHandoff(exitName, exitOutput);
-        state.currentAgent = orchestrator.currentAgentName;
-
-        // Debug: show handoff
-        await conversation.send({
-          type: "text",
-          payload: { text: `↪️ Handoff: ${fromAgent.toUpperCase()} → ${state.currentAgent.toUpperCase()}` },
-        });
-
-        // Immediately execute with the new agent so they can respond
-        const newAgent = orchestrator.currentAgent;
-        await execute({
-          instructions: orchestrator.buildInstructions(),
-          tools: newAgent.tools || [],
-          exits: orchestrator.getAllExits(),
-        });
-      } else if (exitName === "end_conversation") {
-        state.currentAgent = "main";
-      }
-    }
   },
 });

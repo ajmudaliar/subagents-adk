@@ -1,5 +1,3 @@
-export * from "./types";
-export { MainAgent } from "./main";
-export { HRAgent } from "./hr";
-export { ITAgent } from "./it";
-export { SalesAgent } from "./sales";
+export { hrAgent } from "./hr";
+export { itAgent } from "./it";
+export { salesAgent } from "./sales";

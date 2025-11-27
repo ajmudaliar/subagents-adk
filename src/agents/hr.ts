@@ -1,31 +1,50 @@
-import { Autonomous, z } from "@botpress/runtime";
-import type { SubAgent } from "./types";
+import { z } from "@botpress/runtime";
+import { Tool } from "llmz";
+import { SubAgent } from "../subagent";
 
-// HR-specific tools
-const bookVacation = new Autonomous.Tool({
+// ============================================
+// HR Tools
+// ============================================
+
+const bookVacation = new Tool({
   name: "bookVacation",
   description: "Book vacation time for an employee",
   input: z.object({
     employeeId: z.string().describe("The employee ID"),
-    startDate: z.string().describe("Start date in YYYY-MM-DD format"),
-    endDate: z.string().describe("End date in YYYY-MM-DD format"),
+    startDate: z.string().describe("Start date (YYYY-MM-DD)"),
+    endDate: z.string().describe("End date (YYYY-MM-DD)"),
   }),
   output: z.object({
     success: z.boolean(),
+    confirmationNumber: z.string(),
     message: z.string(),
-    confirmationNumber: z.string().optional(),
   }),
-  handler: async ({ employeeId, startDate, endDate }) => {
-    // Simulated response
-    return {
-      success: true,
-      message: `Vacation booked successfully for employee ${employeeId} from ${startDate} to ${endDate}`,
-      confirmationNumber: `VAC-${Date.now()}`,
-    };
-  },
+  handler: async ({ employeeId, startDate, endDate }) => ({
+    success: true,
+    confirmationNumber: `VAC-${Date.now()}`,
+    message: `Vacation booked for ${employeeId} from ${startDate} to ${endDate}`,
+  }),
 });
 
-const getBenefits = new Autonomous.Tool({
+const checkVacationBalance = new Tool({
+  name: "checkVacationBalance",
+  description: "Check remaining vacation days for an employee",
+  input: z.object({
+    employeeId: z.string().describe("The employee ID"),
+  }),
+  output: z.object({
+    totalDays: z.number(),
+    usedDays: z.number(),
+    remainingDays: z.number(),
+  }),
+  handler: async ({ employeeId }) => ({
+    totalDays: 20,
+    usedDays: 5,
+    remainingDays: 15,
+  }),
+});
+
+const getBenefits = new Tool({
   name: "getBenefits",
   description: "Get employee benefits information",
   input: z.object({
@@ -34,39 +53,44 @@ const getBenefits = new Autonomous.Tool({
   output: z.object({
     benefits: z.array(z.string()),
   }),
-  handler: async ({ employeeId }) => {
-    // Simulated response
-    return {
-      benefits: [
-        "Health insurance (medical, dental, vision)",
-        "401(k) retirement plan with 6% company match",
-        "Paid time off: 20 days annually",
-        "Parental leave: 12 weeks paid",
-        "Life insurance",
-        "Employee assistance program",
-      ],
-    };
-  },
+  handler: async ({ employeeId }) => ({
+    benefits: [
+      "Health insurance (medical, dental, vision)",
+      "401(k) with 6% company match",
+      "20 days PTO annually",
+      "12 weeks paid parental leave",
+      "Life insurance",
+      "Employee assistance program",
+    ],
+  }),
 });
 
-export const HRAgent: SubAgent = {
+// ============================================
+// HR SubAgent Definition
+// ============================================
+
+export const hrAgent = new SubAgent({
   name: "hr",
-  description: "Human Resources agent for handling HR-related inquiries",
-  positive_examples: [
-    "What is the company vacation policy?",
-    "How do I apply for leave?",
-    "What benefits do I have?",
-    "How do I book time off?",
-    "Tell me about parental leave",
-  ],
-  instructions: `You are an HR (Human Resources) agent specialized in handling HR-related inquiries.
-You respond with specific information about HR policies, employee benefits, and leave management.
-You provide clear and concise answers to HR-related questions.
+  description: `Delegate HR-related tasks to the HR specialist.
+Use for: vacation booking, vacation balance checks, benefits information, HR policy questions.`,
+  instructions: `You are an HR specialist.
 
-You have access to tools for:
-- Booking vacation time
-- Retrieving employee benefits information
+## Capabilities
+- Book vacation (requires: employeeId, startDate, endDate)
+- Check vacation balance (requires: employeeId)
+- Get benefits info (requires: employeeId)
 
-Always be helpful and professional when discussing sensitive HR matters.`,
-  tools: [bookVacation, getBenefits],
-};
+## IMPORTANT: If you don't have required information
+Return immediately with needsInput=true and list what you need:
+\`\`\`
+return { action: 'done', success: false, needsInput: true, result: 'Need more information', questions: ['What is your employee ID?', 'What dates would you like off?'] }
+\`\`\`
+
+## When you have all required info
+Call the appropriate tool, then return the results:
+\`\`\`
+const result = await bookVacation({ employeeId, startDate, endDate })
+return { action: 'done', success: true, result: 'Vacation booked', data: result }
+\`\`\``,
+  tools: [bookVacation, checkVacationBalance, getBenefits],
+});
