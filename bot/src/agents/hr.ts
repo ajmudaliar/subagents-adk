@@ -1,5 +1,5 @@
-import { z } from "@botpress/runtime";
-import { Tool } from "llmz";
+import { z, Autonomous } from "@botpress/runtime";
+const { Tool } = Autonomous;
 import { SubAgent } from "../subagent";
 
 // ============================================
