@@ -82,8 +82,9 @@ export class SubAgent {
             .join("\n")
         : "No additional context provided.";
 
-      // Run the subagent in Worker Mode (using execute from context)
+      // Run the subagent in Worker Mode (no yielding, autonomous until exit)
       const result = await execute({
+        mode: "worker",
         instructions: `${this.config.instructions}
 
 ## Your Task
@@ -92,27 +93,21 @@ ${input.task}
 ## Context
 ${contextStr}
 
-## CRITICAL RULES - YOU MUST FOLLOW THESE
-1. DO NOT yield any messages or UI components
-2. DO NOT use <Text>, <Message>, or any JSX components
-3. ONLY use the available tools to gather information
-4. ONLY exit with the "done" exit when finished
-5. Put ALL your results in the exit's "result" field as a string summary
-6. Put any structured data in the exit's "data" field
+## How to Complete
+1. Use your available tools to accomplish the task
+2. When finished, return via the "done" exit with your results
+3. If you need more information from the user, set needsInput=true and provide questions
 
-## Correct Pattern
+## Return Format
 \`\`\`typescript
-// Call tools to get data
-const data = await someTool({...})
-
-// Return through exit with results - NO yielding!
-return { action: 'done', success: true, result: 'Summary of what was found', data: { ...data } }
-\`\`\`
-
-## WRONG Pattern (DO NOT DO THIS)
-\`\`\`typescript
-// WRONG - don't yield messages
-yield <Text>Here are the results...</Text>
+return {
+  action: 'done',
+  success: true,           // false if task failed
+  result: 'Summary here',  // what was accomplished
+  data: { ... },           // optional structured data
+  needsInput: false,       // true if you need more info
+  questions: []            // questions to ask if needsInput
+}
 \`\`\``,
         tools: this.config.tools,
         knowledge: this.config.knowledge,

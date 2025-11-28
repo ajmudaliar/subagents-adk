@@ -10,7 +10,7 @@
     "deploy": "adk deploy"
   },
   "dependencies": {
-    "@botpress/runtime": "^1.7.15",
+    "@botpress/runtime": "^1.7.17",
     "llmz": "^0.0.32"
   },
   "devDependencies": {
