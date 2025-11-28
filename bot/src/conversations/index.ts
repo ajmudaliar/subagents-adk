@@ -1,5 +1,5 @@
 import { Conversation, context } from "@botpress/runtime";
-import { hrAgent, itAgent, salesAgent } from "../agents";
+import { hrAgent, itAgent, salesAgent, financeAgent } from "../agents";
 
 /**
  * Main Orchestrator
@@ -32,6 +32,7 @@ Delegate to a specialist ONLY when the user has a specific task or question in t
 - **hr_agent**: vacation booking, leave balance, benefits, HR policies
 - **it_agent**: password resets, system status, support tickets, IT policies
 - **sales_agent**: promotions, products, quotes, orders
+- **finance_agent**: expense reports, budgets, reimbursements
 
 ## WHEN NOT TO DELEGATE
 Handle these yourself - do NOT delegate:
@@ -61,7 +62,7 @@ You: [Call hr_agent with task="book vacation" and context={ employeeId: "EMP123"
 HR returns: { success: true, result: "Vacation booked", data: { confirmationId: "VAC-123" } }
 You: "Your vacation has been booked! Confirmation: VAC-123"
 `,
-      tools: [hrAgent.asTool(), itAgent.asTool(), salesAgent.asTool()],
+      tools: [hrAgent.asTool(), itAgent.asTool(), salesAgent.asTool(), financeAgent.asTool()],
       hooks: {
         onBeforeTool: async ({ tool, input }) => {
           if (tool.name.endsWith("_agent")) {
