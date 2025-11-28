@@ -1,6 +1,6 @@
 import { Conversation, context } from "@botpress/runtime";
 import { hrAgent, itAgent, salesAgent, financeAgent, docsAgent } from "../agents";
-import { truncate } from "../utils/truncate";
+import type { StepData } from "../subagent";
 
 // Kill switch for debug step messages
 const DEBUG_STEPS = true;
@@ -20,8 +20,8 @@ export default new Conversation({
   channel: ["chat.channel", "webchat.channel"],
 
   handler: async ({ execute, conversation, channel }) => {
-    // Step indicator (permanent) - can be disabled via DEBUG_STEPS
-    const step = (msg: string) => {
+    // Step function for UI updates
+    const step = (msg: string, data: StepData) => {
       if (!DEBUG_STEPS) return;
 
       if (channel === "chat.channel") {
@@ -30,7 +30,10 @@ export default new Conversation({
       }
 
       if (channel === "webchat.channel") {
-        conversation.send({ type: "custom", payload: { url: "step", name: msg, data: { ts: Date.now() } } });
+        conversation.send({
+          type: "custom",
+          payload: { url: "subagent", name: msg, data: { ...data, ts: Date.now() } },
+        });
         return;
       }
     };
@@ -81,33 +84,6 @@ HR returns: { success: true, result: "Vacation booked", data: { confirmationId: 
 You: "Your vacation has been booked! Confirmation: VAC-123"
 `,
       tools: [hrAgent.asTool(), itAgent.asTool(), salesAgent.asTool(), financeAgent.asTool(), docsAgent.asTool()],
-      hooks: {
-        onBeforeTool: async ({ tool, input }) => {
-          if (tool.name.endsWith("_agent")) {
-            const name = tool.name.replace("_agent", "").toUpperCase();
-            const inp = input as any;
-            // Format: Assistant → HR(subagent)(task="...", ctx={...})
-            const ctxStr = inp.context && Object.keys(inp.context).length > 0 ? `, ctx=${truncate(inp.context)}` : "";
-            step(`Assistant → ${name}(subagent)(task="${inp.task}"${ctxStr})`);
-          }
-        },
-        onAfterTool: async ({ tool, output }) => {
-          if (tool.name.endsWith("_agent")) {
-            const name = tool.name.replace("_agent", "").toUpperCase();
-            const out = output as any;
-            const icon = out?.success ? "🟢" : out?.needsInput ? "🟡" : "🔴";
-            // Format: HR(subagent) → Assistant 🟢 {...}
-            const result: Record<string, any> = { success: out?.success };
-            if (out?.result) result.result = out.result;
-            if (out?.needsInput) {
-              result.needsInput = true;
-              if (out?.questions?.length) result.questions = out.questions;
-            }
-            if (out?.data && Object.keys(out.data).length > 0) result.data = out.data;
-            step(`${name}(subagent) → Assistant ${icon} ${truncate(result)}`);
-          }
-        },
-      },
     });
   },
 });

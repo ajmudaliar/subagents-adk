@@ -11,6 +11,8 @@ import TextRenderer from "./components/TextRenderer";
 import CustomTextRenderer from "./components/CustomTextRenderer";
 import { BOT_CONFIG, CLIENT_ID } from "./config/constants";
 import { useEnrichedMessages } from "./hooks/useEnrichedMessages";
+import { useSubAgentGroups } from "./hooks/useSubAgentGroups";
+import { SubAgentProvider } from "./context/SubAgentContext";
 import "./App.css";
 
 function App() {
@@ -20,6 +22,7 @@ function App() {
     });
 
   const enrichedMessages = useEnrichedMessages(messages, user?.userId);
+  const subAgentGroups = useSubAgentGroups(messages);
 
   const sendMessage = async (payload: IntegrationMessage["payload"]) => {
     if (!client) return;
@@ -32,7 +35,7 @@ function App() {
   };
 
   return (
-    <>
+    <SubAgentProvider groups={subAgentGroups}>
       <Container
         connected={clientState !== "disconnected"}
         style={{
@@ -79,7 +82,7 @@ function App() {
         variant="solid"
         color="#0090FF"
       />
-    </>
+    </SubAgentProvider>
   );
 }
 

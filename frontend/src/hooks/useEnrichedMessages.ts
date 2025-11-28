@@ -4,7 +4,17 @@ import { BOT_CONFIG } from "../config/constants";
 
 export function useEnrichedMessages(messages: BlockMessage[], userId?: string) {
   return useMemo(() => {
-    const enriched = messages.map((message) => {
+    // Filter out subagent messages that aren't "start" (they're grouped into the start card)
+    const filtered = messages.filter((msg) => {
+      const block = msg.block as any;
+      if (block?.url === "subagent") {
+        // Only keep "start" messages - others are rendered inside the card
+        return block.data?.type === "start";
+      }
+      return true;
+    });
+
+    const enriched = filtered.map((message) => {
       const { authorId } = message;
       const direction: "outgoing" | "incoming" = authorId === userId ? "outgoing" : "incoming";
       return {

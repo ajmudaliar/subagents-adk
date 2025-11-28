@@ -2,11 +2,16 @@ import { Autonomous, context } from "@botpress/runtime";
 import {
   type SubAgentConfig,
   type SubAgentOutput,
+  type StepFn,
   SubAgentInputSchema,
   SubAgentOutputSchema,
   SubAgentExit,
 } from "./types";
 import { truncate } from "../utils/truncate";
+
+/** Generate a unique execution ID */
+const generateExecutionId = () => `exec-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
 
 /**
  * SubAgent - A specialized agent that runs in its own context
@@ -58,22 +63,24 @@ export class SubAgent {
    * Runs in Worker Mode (autonomous loop until exit)
    */
   async run(input: { task: string; context?: Record<string, any> }): Promise<SubAgentOutput> {
+    const executionId = generateExecutionId();
+    const agentName = this.config.name;
+    const task = input.task;
+    let stepCount = 0;
+
+    // Get execute and step from context (set by orchestrator)
+    // @ts-ignore - HACK to access execute outside of Conversation Handler.
+    const execute = context.get("execute") as Autonomous.ConvoExecuteFn;
+    // @ts-ignore - HACK to access step function from orchestrator.
+    const step = context.get("step") as StepFn;
+
+    // Base data for all steps
+    const base = { executionId, agent: agentName, task };
+
     try {
-      // Get execute and step from context (set by orchestrator)
-      let execute: Autonomous.ConvoExecuteFn;
-      let step: (msg: string) => void;
-      try {
-        // @ts-ignore - HACK to access execute outside of Conversation Handler.
-        execute = context.get("execute") as Autonomous.ConvoExecuteFn;
-        // @ts-ignore - HACK to access step function from orchestrator.
-        step = context.get("step") as (msg: string) => void;
-      } catch (e: any) {
-        return {
-          success: false,
-          result: `Context error: ${e?.message}`,
-          needsInput: false,
-        };
-      }
+      // Send START step
+      const taskPreview = task.length > 50 ? task.slice(0, 50) + "..." : task;
+      step(`⏳ ${agentName.toUpperCase()} → "${taskPreview}"`, { ...base, type: "start" });
 
       // Build context string from provided context
       const contextStr = input.context
@@ -114,38 +121,52 @@ return {
         exits: [SubAgentExit],
         iterations: this.config.maxIterations,
         hooks: {
+          // onTrace is NON-BLOCKING (sync)
           onTrace: ({ trace }) => {
-            const agentName = this.config.name.toUpperCase();
             // Capture agent's thinking (comments in generated code)
             if (trace.type === "comment") {
-              step(` [>] ${agentName} 💭 ${trace.comment}`);
+              stepCount++;
+              step(`💭 ${trace.comment}`, { ...base, type: "thinking" });
             }
             // Capture explicit think signals
             if (trace.type === "think_signal") {
-              step(` [>] ${agentName} 🤔 thinking...`);
+              stepCount++;
+              step(`🤔 thinking...`, { ...base, type: "thinking" });
             }
-            // Capture tool calls via trace (compare with onBeforeTool/onAfterTool)
+            // Capture tool calls
             if (trace.type === "tool_call") {
-              // step(` DEBUG : ${JSON.stringify(trace, null, 2)}`);
-              step(` [>] ${agentName} 🔧 ${trace.tool_name}(${truncate(trace.input)}) → ${truncate(trace.output)}`);
+              stepCount++;
+              step(`🔧 ${trace.tool_name}(${truncate(trace.input)}) → ${truncate(trace.output)}`, { ...base, type: "tool" });
             }
           },
         },
       });
 
       // Extract result from exit
+      let output: SubAgentOutput;
       if (result.is(SubAgentExit)) {
-        return result.output;
+        output = result.output;
+      } else {
+        // Fallback if no exit was triggered
+        output = {
+          success: false,
+          result: "The subagent could not complete the task within the iteration limit",
+          needsInput: true,
+          questions: ["Could you provide more details about what you need?"],
+        };
       }
 
-      // Fallback if no exit was triggered
-      return {
-        success: false,
-        result: "The subagent could not complete the task within the iteration limit",
-        needsInput: true,
-        questions: ["Could you provide more details about what you need?"],
-      };
+      // Determine status icon
+      const icon = output.needsInput ? "⚠️" : output.success ? "✅" : "❌";
+
+      // Send END step
+      step(`${icon} ${agentName.toUpperCase()} → Done`, { ...base, type: "end", stepCount });
+
+      return output;
     } catch (error: any) {
+      // Send END step with error
+      step(`❌ ${agentName.toUpperCase()} → Failed: ${error?.message || "Unknown error"}`, { ...base, type: "end", stepCount });
+
       return {
         success: false,
         result: `Error occurred: ${error?.message || "Unknown error"}`,

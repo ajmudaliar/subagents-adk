@@ -47,6 +47,22 @@ export const SubAgentOutputSchema = z.object({
 
 export type SubAgentOutput = z.infer<typeof SubAgentOutputSchema>;
 
+// ============================================
+// SubAgent UI Types
+// ============================================
+
+/** Data passed with each step message */
+export type StepData = {
+  type: "start" | "thinking" | "tool" | "end";
+  executionId: string;
+  agent: string;
+  task: string;
+  stepCount?: number; // Only for "end"
+};
+
+/** Type for the step function passed via context */
+export type StepFn = (msg: string, data: StepData) => void;
+
 /**
  * Exit used by subagents to complete their work
  */
