@@ -114,18 +114,21 @@ return {
         exits: [SubAgentExit],
         iterations: this.config.maxIterations,
         hooks: {
-          onBeforeTool: async ({ tool, input: toolInput }) => {
-            // Format:   HR → toolName({...})
+          onTrace: ({ trace }) => {
             const agentName = this.config.name.toUpperCase();
-            const inputStr = Object.keys(toolInput).length === 0
-              ? "()"
-              : `(${truncate(toolInput)})`;
-            step(`  ${agentName} → ${tool.name}${inputStr}`);
-          },
-          onAfterTool: async ({ tool, output: toolOutput }) => {
-            // Format:   HR ← {...}
-            const agentName = this.config.name.toUpperCase();
-            step(`  ${agentName} ← ${truncate(toolOutput)}`);
+            // Capture agent's thinking (comments in generated code)
+            if (trace.type === "comment") {
+              step(` [>] ${agentName} 💭 ${trace.comment}`);
+            }
+            // Capture explicit think signals
+            if (trace.type === "think_signal") {
+              step(` [>] ${agentName} 🤔 thinking...`);
+            }
+            // Capture tool calls via trace (compare with onBeforeTool/onAfterTool)
+            if (trace.type === "tool_call") {
+              // step(` DEBUG : ${JSON.stringify(trace, null, 2)}`);
+              step(` [>] ${agentName} 🔧 ${trace.tool_name}(${truncate(trace.input)}) → ${truncate(trace.output)}`);
+            }
           },
         },
       });
