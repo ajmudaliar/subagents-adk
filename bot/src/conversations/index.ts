@@ -25,12 +25,12 @@ export default new Conversation({
       if (!DEBUG_STEPS) return;
 
       if (channel === "chat.channel") {
-        conversation.send({ type: "text", payload: { text: msg } });
+        conversation.send({ type: "text", payload: { text: `[>] ${msg}` } });
         return;
       }
 
       if (channel === "webchat.channel") {
-        conversation.send({ type: "custom", payload: { url: "step", name: `[>] ${msg}`, data: { ts: Date.now() } } });
+        conversation.send({ type: "custom", payload: { url: "step", name: msg, data: { ts: Date.now() } } });
         return;
       }
     };
@@ -50,11 +50,11 @@ Delegate to a specialist ONLY when the user has a specific task or question in t
 - **it_agent**: password resets, system status, support tickets, IT policies
 - **sales_agent**: promotions, products, quotes, orders
 - **finance_agent**: expense reports, budgets, reimbursements
-- **docs_agent**: Botpress documentation, how to use Botpress, ADK, SDK, integrations
+- **docs_agent**: Question about the botpress platform
 
 ## WHEN NOT TO DELEGATE
 Handle these yourself - do NOT delegate:
-- Greetings ("hey", "hi", "hello")
+- Greetings ("hey", "hi", "hello") - respond with a friendly greeting AND briefly mention what you can help with
 - General questions ("what can you help with?")
 - Clarifying what the user needs
 - Chitchat or off-topic conversation
