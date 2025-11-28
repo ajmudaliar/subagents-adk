@@ -1,5 +1,4 @@
-import { z, Knowledge } from "@botpress/runtime";
-import { Tool, Exit } from "llmz";
+import { z, Knowledge, Autonomous } from "@botpress/runtime";
 
 /**
  * Configuration for defining a SubAgent
@@ -16,7 +15,7 @@ export type SubAgentConfig = {
   instructions: string;
 
   /** Tools available to this subagent */
-  tools?: Tool[];
+  tools?: Autonomous.Tool[];
 
   /** Knowledge sources available to this subagent */
   knowledge?: Knowledge[];
@@ -51,7 +50,7 @@ export type SubAgentOutput = z.infer<typeof SubAgentOutputSchema>;
 /**
  * Exit used by subagents to complete their work
  */
-export const SubAgentExit = new Exit({
+export const SubAgentExit = new Autonomous.Exit({
   name: "done",
   description: "Use this when you have completed the task or need to return results to the orchestrator",
   schema: SubAgentOutputSchema,

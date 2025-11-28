@@ -60,11 +60,11 @@ export class SubAgent {
   async run(input: { task: string; context?: Record<string, any> }): Promise<SubAgentOutput> {
     try {
       // Get execute and step from context (set by orchestrator)
-      let execute: Autonomous.ExecuteFn;
+      let execute: Autonomous.ConvoExecuteFn;
       let step: (msg: string) => void;
       try {
         // @ts-ignore - HACK to access execute outside of Conversation Handler.
-        execute = context.get("execute") as Autonomous.ExecuteFn;
+        execute = context.get("execute") as Autonomous.ConvoExecuteFn;
         // @ts-ignore - HACK to access step function from orchestrator.
         step = context.get("step") as (msg: string) => void;
       } catch (e: any) {
