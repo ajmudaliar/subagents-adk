@@ -13,7 +13,7 @@ import { hrAgent, itAgent, salesAgent, financeAgent } from "../agents";
  * 4. Orchestrator synthesizes results into user-friendly responses
  */
 export default new Conversation({
-  channel: "chat.channel",
+  channel: ["chat.channel", "webchat.channel"],
 
   handler: async ({ execute, conversation }) => {
     // Store execute function in context for subagents to use
