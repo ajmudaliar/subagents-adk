@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
-  base: '/subagents-adk/',
+  base: '/',
   plugins: [react()],
   resolve: {
     dedupe: ['react', 'react-dom'],
