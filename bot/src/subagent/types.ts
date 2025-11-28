@@ -1,4 +1,4 @@
-import { z } from "@botpress/runtime";
+import { z, Knowledge } from "@botpress/runtime";
 import { Tool, Exit } from "llmz";
 
 /**
@@ -16,7 +16,10 @@ export type SubAgentConfig = {
   instructions: string;
 
   /** Tools available to this subagent */
-  tools: Tool[];
+  tools?: Tool[];
+
+  /** Knowledge sources available to this subagent */
+  knowledge?: Knowledge[];
 
   /** Maximum iterations before forcing exit (default: 10) */
   maxIterations?: number;

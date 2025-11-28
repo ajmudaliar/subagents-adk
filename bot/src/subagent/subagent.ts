@@ -115,6 +115,7 @@ return { action: 'done', success: true, result: 'Summary of what was found', dat
 yield <Text>Here are the results...</Text>
 \`\`\``,
         tools: this.config.tools,
+        knowledge: this.config.knowledge,
         exits: [SubAgentExit],
         iterations: this.config.maxIterations,
         hooks: {
