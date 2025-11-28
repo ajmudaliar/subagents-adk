@@ -22,26 +22,26 @@ A multi-agent conversational bot built with Botpress ADK using the **orchestrato
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│                      User                               │
-└─────────────────────────┬───────────────────────────────┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────┐
-│                   Orchestrator                          │
-│  - Routes requests to specialists                       │
-│  - Handles greetings & general questions                │
-│  - Synthesizes results for user                         │
-└───────┬─────────────────┬─────────────────┬─────────────┘
-        │                 │                 │
-        ▼                 ▼                 ▼
-┌───────────────┐ ┌───────────────┐ ┌───────────────┐
-│   HR Agent    │ │   IT Agent    │ │  Sales Agent  │
-│               │ │               │ │               │
-│ - Vacation    │ │ - Passwords   │ │ - Promotions  │
-│ - Benefits    │ │ - Tickets     │ │ - Quotes      │
-│ - Policies    │ │ - Systems     │ │ - Orders      │
-└───────────────┘ └───────────────┘ └───────────────┘
+┌───────────────────────────────────────────────────────────────────────────┐
+│                                  User                                      │
+└─────────────────────────────────────┬─────────────────────────────────────┘
+                                      │
+                                      ▼
+┌───────────────────────────────────────────────────────────────────────────┐
+│                              Orchestrator                                  │
+│  - Routes requests to specialists                                          │
+│  - Handles greetings & general questions                                   │
+│  - Synthesizes results for user                                            │
+└────┬──────────────┬──────────────┬──────────────┬──────────────┬──────────┘
+     │              │              │              │              │
+     ▼              ▼              ▼              ▼              ▼
+┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────────────────┐
+│ HR Agent │ │ IT Agent │ │  Sales   │ │ Finance  │ │     Docs Agent       │
+│          │ │          │ │  Agent   │ │  Agent   │ │                      │
+│- Vacation│ │- Password│ │- Promos  │ │- Expenses│ │- Botpress docs       │
+│- Benefits│ │- Tickets │ │- Quotes  │ │- Budgets │ │- Knowledge base      │
+│- Policies│ │- Systems │ │- Orders  │ │- Reimb.  │ │  integration         │
+└──────────┘ └──────────┘ └──────────┘ └──────────┘ └──────────────────────┘
 ```
 
 ### Key Principles
@@ -60,11 +60,18 @@ src/
 ├── subagent/
 │   ├── subagent.ts       # SubAgent class
 │   └── types.ts          # Shared types & schemas
-└── agents/
-    ├── index.ts          # Agent exports
-    ├── hr.ts             # HR agent + tools
-    ├── it.ts             # IT agent + tools
-    └── sales.ts          # Sales agent + tools
+├── agents/
+│   ├── index.ts          # Agent exports
+│   ├── hr.ts             # HR agent + tools
+│   ├── it.ts             # IT agent + tools
+│   ├── sales.ts          # Sales agent + tools
+│   ├── finance.ts        # Finance agent + tools
+│   └── docs.ts           # Docs agent + knowledge base
+├── knowledge/
+│   ├── index.ts          # Knowledge exports
+│   └── botpress-docs.ts  # Website KB from Botpress docs
+└── utils/
+    └── truncate.ts       # Debug log truncation utility
 ```
 
 ## How It Works
@@ -75,17 +82,24 @@ The orchestrator is a `Conversation` handler that:
 - Responds to greetings and general questions directly
 - Delegates domain-specific tasks to specialist agents
 - Presents specialist results naturally to the user
+- Supports both chat and webchat channels
 
 ```typescript
 export default new Conversation({
-  channel: "chat.channel",
+  channel: ["chat.channel", "webchat.channel"],
   handler: async ({ execute, conversation }) => {
     // Store execute for subagents to use
     context.set("execute", execute);
 
     await execute({
       instructions: `...`,
-      tools: [hrAgent.asTool(), itAgent.asTool(), salesAgent.asTool()],
+      tools: [
+        hrAgent.asTool(),
+        itAgent.asTool(),
+        salesAgent.asTool(),
+        financeAgent.asTool(),
+        docsAgent.asTool(),
+      ],
     });
   },
 });
@@ -152,6 +166,37 @@ Debug logs show agent activity in real-time:
 [>] 🟢 AGENT → result         # Agent completed successfully
 ```
 
+## Knowledge Bases
+
+Agents can be enhanced with knowledge bases to answer questions from external sources.
+
+### Website Knowledge Base
+
+The Docs agent uses a website knowledge base that indexes content from a sitemap:
+
+```typescript
+// src/knowledge/botpress-docs.ts
+import { WebsiteKB } from "@botpress/adk";
+
+export const botpressDocs = new WebsiteKB({
+  name: "botpress-docs",
+  sitemapUrl: "https://botpress.com/docs/sitemap.xml",
+});
+
+// src/agents/docs.ts
+export const docsAgent = new SubAgent({
+  name: "docs",
+  description: "Answer questions about Botpress documentation",
+  instructions: "You are a documentation specialist...",
+  tools: [],
+  knowledge: [botpressDocs],
+});
+```
+
+### Using Knowledge in Agents
+
+When an agent has knowledge sources, it can retrieve relevant context during execution. The knowledge is automatically queried based on the user's question.
+
 ## Adding a New Agent
 
 ### 1. Create the agent file
@@ -217,21 +262,25 @@ return { action: 'done', success: true, result: 'Report retrieved', data: result
 export { hrAgent } from "./hr";
 export { itAgent } from "./it";
 export { salesAgent } from "./sales";
-export { financeAgent } from "./finance";  // Add this
+export { financeAgent } from "./finance";
+export { docsAgent } from "./docs";
+// Add your new agent here
 ```
 
 ### 3. Add to orchestrator
 
 ```typescript
 // src/conversations/index.ts
-import { hrAgent, itAgent, salesAgent, financeAgent } from "../agents";
+import { hrAgent, itAgent, salesAgent, financeAgent, docsAgent } from "../agents";
 
 // Update tools array:
 tools: [
   hrAgent.asTool(),
   itAgent.asTool(),
   salesAgent.asTool(),
-  financeAgent.asTool(),  // Add this
+  financeAgent.asTool(),
+  docsAgent.asTool(),
+  // Add your new agent here
 ],
 
 // Update instructions to mention the new agent
@@ -247,6 +296,7 @@ new SubAgent({
   description: string,    // Shown to orchestrator for routing
   instructions: string,   // System prompt for the agent
   tools: Tool[],          // Available tools
+  knowledge?: KB[],       // Optional knowledge bases
   maxIterations?: number, // Max loops (default: 10)
 });
 ```

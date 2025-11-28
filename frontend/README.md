@@ -1,73 +1,112 @@
-# React + TypeScript + Vite
+# Multi-Agent ADK Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A React-based web interface for the Multi-Agent ADK bot, built with Vite and the Botpress Webchat library.
 
-Currently, two official plugins are available:
+## Getting Started
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+1. Install dependencies:
+   ```bash
+   bun install
+   ```
 
-## React Compiler
+2. Start development server:
+   ```bash
+   bun run dev
+   ```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+3. Build for production:
+   ```bash
+   bun run build
+   ```
 
-## Expanding the ESLint configuration
+## Architecture
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```
+src/
+├── App.tsx                    # Main React component with webchat
+├── main.tsx                   # React entry point
+├── components/
+│   ├── TextRenderer.tsx       # Standard message bubble renderer
+│   └── CustomTextRenderer.tsx # Debug step indicator renderer
+├── config/
+│   └── constants.ts           # Bot configuration (name, avatar, client ID)
+└── hooks/
+    └── useEnrichedMessages.ts # Message enrichment & sorting
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Features
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+### Webchat Integration
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+The frontend uses `@botpress/webchat` to connect to the deployed bot:
+
+```typescript
+import { useWebchat, Webchat, WebchatProvider } from "@botpress/webchat";
+
+const client = useWebchat({ clientId: BOT_CLIENT_ID });
 ```
+
+### Custom Message Renderers
+
+The UI includes custom renderers for different message types:
+
+- **TextRenderer**: Standard message bubbles using the default Botpress bubble component
+- **CustomTextRenderer**: Renders debug step indicators (messages with URL='step') showing agent execution status
+
+### Message Enrichment
+
+The `useEnrichedMessages` hook:
+- Adds direction (incoming/outgoing) to messages
+- Includes sender information
+- Sorts current turn messages by timestamp
+
+## Configuration
+
+Update `src/config/constants.ts` to configure your bot:
+
+```typescript
+export const BOT_NAME = "Multi-Agent Assistant";
+export const BOT_AVATAR = "https://your-avatar-url.png";
+export const BOT_DESCRIPTION = "Your bot description";
+export const BOT_CLIENT_ID = "your-webchat-client-id";
+```
+
+The client ID is obtained from your Botpress workspace after deploying the bot.
+
+## Development
+
+### Tech Stack
+
+- **React 19** - UI framework
+- **TypeScript 5.9** - Type safety
+- **Vite 7** - Build tool with HMR
+- **@botpress/webchat** - Botpress webchat integration
+
+### Scripts
+
+| Script | Description |
+|--------|-------------|
+| `bun run dev` | Start development server |
+| `bun run build` | Build for production |
+| `bun run lint` | Run ESLint |
+| `bun run preview` | Preview production build |
+
+## Connecting to the Bot
+
+1. Deploy the bot from the `../bot` directory:
+   ```bash
+   cd ../bot
+   adk deploy
+   ```
+
+2. Get the webchat client ID from your Botpress workspace
+
+3. Update `BOT_CLIENT_ID` in `src/config/constants.ts`
+
+4. Start the frontend development server
+
+## Learn More
+
+- [Botpress Webchat Documentation](https://botpress.com/docs/webchat)
+- [React Documentation](https://react.dev)
+- [Vite Documentation](https://vite.dev)
