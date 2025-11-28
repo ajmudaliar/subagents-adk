@@ -2,15 +2,11 @@ import { useMemo } from "react";
 import type { BlockMessage } from "@botpress/webchat";
 import { BOT_CONFIG } from "../config/constants";
 
-export function useEnrichedMessages(
-  messages: BlockMessage[],
-  userId?: string
-) {
+export function useEnrichedMessages(messages: BlockMessage[], userId?: string) {
   return useMemo(() => {
-    const allEnriched = messages.map((message) => {
+    const enriched = messages.map((message) => {
       const { authorId } = message;
-      const direction: "outgoing" | "incoming" =
-        authorId === userId ? "outgoing" : "incoming";
+      const direction: "outgoing" | "incoming" = authorId === userId ? "outgoing" : "incoming";
       return {
         ...message,
         direction,
@@ -21,21 +17,29 @@ export function useEnrichedMessages(
       };
     });
 
-    const incomingMessages = allEnriched.filter(
-      (m) => m.direction === "incoming"
-    );
-    const latestIncoming =
-      incomingMessages.length > 0
-        ? incomingMessages[incomingMessages.length - 1]
-        : null;
-    const latestIsCustom = latestIncoming?.block.type === "custom";
-
-    return allEnriched.filter((msg) => {
-      if (msg.block.type !== "custom") {
-        return true;
+    // Find last user message index
+    let lastUserIndex = -1;
+    for (let i = enriched.length - 1; i >= 0; i--) {
+      if (enriched[i].direction === "outgoing") {
+        lastUserIndex = i;
+        break;
       }
-      return latestIsCustom && msg.id === latestIncoming?.id;
-    });
+    }
+
+    // Get timestamp - use data.ts for steps (more precise), fallback to message timestamp
+    const getTs = (msg: typeof enriched[0]): number => {
+      const stepTs = (msg.block as any).data?.ts;
+      if (stepTs) return stepTs;
+      return msg.timestamp?.getTime() ?? 0;
+    };
+
+    // Separate: messages before current turn, current turn
+    const beforeTurn = enriched.slice(0, lastUserIndex + 1);
+    const currentTurn = enriched.slice(lastUserIndex + 1);
+
+    // Sort all current turn messages by timestamp
+    const sortedCurrentTurn = [...currentTurn].sort((a, b) => getTs(a) - getTs(b));
+
+    return [...beforeTurn, ...sortedCurrentTurn];
   }, [messages, userId]);
 }
-

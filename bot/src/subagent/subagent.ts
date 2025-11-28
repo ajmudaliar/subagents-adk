@@ -1,4 +1,4 @@
-import { Autonomous, z, context } from "@botpress/runtime";
+import { Autonomous, context } from "@botpress/runtime";
 import {
   type SubAgentConfig,
   type SubAgentOutput,
@@ -6,6 +6,7 @@ import {
   SubAgentOutputSchema,
   SubAgentExit,
 } from "./types";
+import { truncate } from "../utils/truncate";
 
 /**
  * SubAgent - A specialized agent that runs in its own context
@@ -57,27 +58,28 @@ export class SubAgent {
    * Runs in Worker Mode (autonomous loop until exit)
    */
   async run(input: { task: string; context?: Record<string, any> }): Promise<SubAgentOutput> {
-    // Store debug messages to return with result
-    const debugLog: string[] = [];
-    const debug = (msg: string) => {
-      debugLog.push(`[${this.config.name}] ${msg}`);
-    };
-
     try {
-      // Get execute function from context (set by orchestrator)
+      // Get execute and conversation from context (set by orchestrator)
       let execute: Autonomous.ExecuteFn;
+      let conversation: any;
       try {
-        // @ts-expect-error - HACK to access execute outside of Conversation Handler.
+        // @ts-ignore - HACK to access execute outside of Conversation Handler.
         execute = context.get("execute") as Autonomous.ExecuteFn;
+        // @ts-ignore - HACK to access conversation outside of Conversation Handler.
+        conversation = context.get("conversation");
       } catch (e: any) {
-        debug(`❌ Context error: ${e?.message}`);
         return {
           success: false,
           result: `Context error: ${e?.message}`,
-          data: { debugLog },
           needsInput: false,
         };
       }
+
+      // Step indicator (permanent) - no prefix, indent shows nesting
+      const step = (msg: string) => {
+        // @ts-ignore
+        conversation.send({ type: "custom", payload: { url: "step", name: msg, data: { ts: Date.now() } } });
+      };
 
       // Build context string from provided context
       const contextStr = input.context
@@ -122,58 +124,38 @@ yield <Text>Here are the results...</Text>
         exits: [SubAgentExit],
         iterations: this.config.maxIterations,
         hooks: {
-          onAfterTool: async ({ tool, input: toolInput, output: toolOutput }) => {
-            // Concise input
+          onBeforeTool: async ({ tool, input: toolInput }) => {
+            // Format:   HR → toolName({...})
+            const agentName = this.config.name.toUpperCase();
             const inputStr = Object.keys(toolInput).length === 0
               ? "()"
-              : `(${JSON.stringify(toolInput).slice(0, 50)}${JSON.stringify(toolInput).length > 50 ? "..." : ""})`;
-            // Concise output - just show key count or array length
-            let outputStr = "";
-            if (Array.isArray(toolOutput)) {
-              outputStr = `[${toolOutput.length} items]`;
-            } else if (toolOutput && typeof toolOutput === "object") {
-              const keys = Object.keys(toolOutput);
-              if (keys.length === 1 && Array.isArray(toolOutput[keys[0]])) {
-                outputStr = `{ ${keys[0]}: [${toolOutput[keys[0]].length}] }`;
-              } else {
-                outputStr = `{ ${keys.join(", ")} }`;
-              }
-            } else {
-              outputStr = String(toolOutput).slice(0, 30);
-            }
-            debug(`🔧 ${tool.name}${inputStr} → ${outputStr}`);
+              : `(${truncate(toolInput)})`;
+            step(`  ${agentName} → ${tool.name}${inputStr}`);
           },
-          onIterationEnd: async (iteration) => {
-            if ((iteration as any).status?.type === "execution_error") {
-              debug(`🔴 ${(iteration as any).status.execution_error?.message || "Unknown error"}`);
-            }
+          onAfterTool: async ({ tool, output: toolOutput }) => {
+            // Format:   HR ← {...}
+            const agentName = this.config.name.toUpperCase();
+            step(`  ${agentName} ← ${truncate(toolOutput)}`);
           },
         },
       });
 
       // Extract result from exit
       if (result.is(SubAgentExit)) {
-        return {
-          ...result.output,
-          data: { ...result.output.data, debugLog },
-        };
+        return result.output;
       }
 
       // Fallback if no exit was triggered
-      debug(`⚠️ No exit triggered! Returning fallback.`);
       return {
         success: false,
         result: "The subagent could not complete the task within the iteration limit",
-        data: { debugLog },
         needsInput: true,
         questions: ["Could you provide more details about what you need?"],
       };
     } catch (error: any) {
-      debug(`❌ Error: ${error?.message || error}`);
       return {
         success: false,
         result: `Error occurred: ${error?.message || "Unknown error"}`,
-        data: { debugLog },
         needsInput: false,
       };
     }

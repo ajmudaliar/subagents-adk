@@ -157,3 +157,22 @@ button:hover {
     -webkit-text-fill-color: transparent;
   }
 }
+
+/* Step message styles */
+.step-message {
+  font-size: 0.8rem;
+  color: var(--bpGray-500);
+  padding: 0.125rem 0;
+  font-family: ui-monospace, monospace;
+   animation: shimmer 5s linear infinite;
+}
+
+.step-content {
+  display: inline;
+}
+
+@media (prefers-color-scheme: dark) {
+  .step-message {
+    color: var(--bpGray-500);
+  }
+}

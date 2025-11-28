@@ -1,5 +1,6 @@
 import { Conversation, context } from "@botpress/runtime";
 import { hrAgent, itAgent, salesAgent, financeAgent } from "../agents";
+import { truncate } from "../utils/truncate";
 
 /**
  * Main Orchestrator
@@ -16,14 +17,18 @@ export default new Conversation({
   channel: ["chat.channel", "webchat.channel"],
 
   handler: async ({ execute, conversation }) => {
-    // Store execute function in context for subagents to use
-    // @ts-expect-error - HACK to access execute outside of Conversation Handler.
+    // Store execute and conversation in context for subagents to use
+    // @ts-ignore - HACK to access execute outside of Conversation Handler.
     context.set("execute", execute);
+    // @ts-ignore - HACK to access conversation outside of Conversation Handler.
+    context.set("conversation", conversation);
 
-    // Debug helper
-    const debug = async (msg: string) => {
-      await conversation.send({ type: "text", payload: { text: `[>] ${msg}` } });
+    // Step indicator (permanent)
+    const step = (msg: string) => {
+      // @ts-ignore
+      conversation.send({ type: "custom", payload: { url: "step", name: msg, data: { ts: Date.now() } } });
     };
+
     await execute({
       instructions: `You are an orchestrator that routes user requests to specialist agents.
 
@@ -66,23 +71,29 @@ You: "Your vacation has been booked! Confirmation: VAC-123"
       hooks: {
         onBeforeTool: async ({ tool, input }) => {
           if (tool.name.endsWith("_agent")) {
-            const agentName = tool.name.replace("_agent", "").toUpperCase();
-            await debug(`🟡 ${agentName} ← ${(input as any).task}`);
+            const name = tool.name.replace("_agent", "").toUpperCase();
+            const inp = input as any;
+            // Format: Assistant → HR(subagent)(task="...", ctx={...})
+            const ctxStr = inp.context && Object.keys(inp.context).length > 0
+              ? `, ctx=${truncate(inp.context)}`
+              : "";
+            step(`Assistant → ${name}(subagent)(task="${inp.task}"${ctxStr})`);
           }
         },
         onAfterTool: async ({ tool, output }) => {
           if (tool.name.endsWith("_agent")) {
-            const agentName = tool.name.replace("_agent", "").toUpperCase();
+            const name = tool.name.replace("_agent", "").toUpperCase();
             const out = output as any;
-            // Show subagent tool calls
-            if (out?.data?.debugLog?.length) {
-              for (const log of out.data.debugLog) {
-                await debug(`   ${log}`);
-              }
+            const icon = out?.success ? "🟢" : out?.needsInput ? "🟡" : "🔴";
+            // Format: HR(subagent) → Assistant 🟢 {...}
+            const result: Record<string, any> = { success: out?.success };
+            if (out?.result) result.result = out.result;
+            if (out?.needsInput) {
+              result.needsInput = true;
+              if (out?.questions?.length) result.questions = out.questions;
             }
-            // Show result: 🟢 success, ⚪️ needs input, 🔴 error
-            const status = out?.success ? "🟢" : out?.needsInput ? "⚪️" : "🔴";
-            await debug(`${status} ${agentName} → ${out?.result}`);
+            if (out?.data && Object.keys(out.data).length > 0) result.data = out.data;
+            step(`${name}(subagent) → Assistant ${icon} ${truncate(result)}`);
           }
         },
       },
