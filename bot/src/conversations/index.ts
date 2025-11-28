@@ -2,6 +2,9 @@ import { Conversation, context } from "@botpress/runtime";
 import { hrAgent, itAgent, salesAgent, financeAgent } from "../agents";
 import { truncate } from "../utils/truncate";
 
+// Kill switch for debug step messages
+const DEBUG_STEPS = true;
+
 /**
  * Main Orchestrator
  *
@@ -16,18 +19,27 @@ import { truncate } from "../utils/truncate";
 export default new Conversation({
   channel: ["chat.channel", "webchat.channel"],
 
-  handler: async ({ execute, conversation }) => {
-    // Store execute and conversation in context for subagents to use
+  handler: async ({ execute, conversation, channel }) => {
+    // Step indicator (permanent) - can be disabled via DEBUG_STEPS
+    const step = (msg: string) => {
+      if (!DEBUG_STEPS) return;
+
+      if (channel === "chat.channel") {
+        conversation.send({ type: "text", payload: { text: msg } });
+        return;
+      }
+
+      if (channel === "webchat.channel") {
+        conversation.send({ type: "custom", payload: { url: "step", name: `[>] ${msg}`, data: { ts: Date.now() } } });
+        return;
+      }
+    };
+
+    // Store execute and step in context for subagents to use
     // @ts-ignore - HACK to access execute outside of Conversation Handler.
     context.set("execute", execute);
-    // @ts-ignore - HACK to access conversation outside of Conversation Handler.
-    context.set("conversation", conversation);
-
-    // Step indicator (permanent)
-    const step = (msg: string) => {
-      // @ts-ignore
-      conversation.send({ type: "custom", payload: { url: "step", name: msg, data: { ts: Date.now() } } });
-    };
+    // @ts-ignore - HACK to share step function with subagents.
+    context.set("step", step);
 
     await execute({
       instructions: `You are an orchestrator that routes user requests to specialist agents.
@@ -74,9 +86,7 @@ You: "Your vacation has been booked! Confirmation: VAC-123"
             const name = tool.name.replace("_agent", "").toUpperCase();
             const inp = input as any;
             // Format: Assistant → HR(subagent)(task="...", ctx={...})
-            const ctxStr = inp.context && Object.keys(inp.context).length > 0
-              ? `, ctx=${truncate(inp.context)}`
-              : "";
+            const ctxStr = inp.context && Object.keys(inp.context).length > 0 ? `, ctx=${truncate(inp.context)}` : "";
             step(`Assistant → ${name}(subagent)(task="${inp.task}"${ctxStr})`);
           }
         },

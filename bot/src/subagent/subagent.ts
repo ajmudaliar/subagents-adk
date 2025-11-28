@@ -59,14 +59,14 @@ export class SubAgent {
    */
   async run(input: { task: string; context?: Record<string, any> }): Promise<SubAgentOutput> {
     try {
-      // Get execute and conversation from context (set by orchestrator)
+      // Get execute and step from context (set by orchestrator)
       let execute: Autonomous.ExecuteFn;
-      let conversation: any;
+      let step: (msg: string) => void;
       try {
         // @ts-ignore - HACK to access execute outside of Conversation Handler.
         execute = context.get("execute") as Autonomous.ExecuteFn;
-        // @ts-ignore - HACK to access conversation outside of Conversation Handler.
-        conversation = context.get("conversation");
+        // @ts-ignore - HACK to access step function from orchestrator.
+        step = context.get("step") as (msg: string) => void;
       } catch (e: any) {
         return {
           success: false,
@@ -74,12 +74,6 @@ export class SubAgent {
           needsInput: false,
         };
       }
-
-      // Step indicator (permanent) - no prefix, indent shows nesting
-      const step = (msg: string) => {
-        // @ts-ignore
-        conversation.send({ type: "custom", payload: { url: "step", name: msg, data: { ts: Date.now() } } });
-      };
 
       // Build context string from provided context
       const contextStr = input.context
