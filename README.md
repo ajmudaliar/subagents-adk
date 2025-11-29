@@ -2,7 +2,7 @@
 
 A multi-agent conversational AI system built with Botpress ADK using the **orchestrator-worker pattern**. This project demonstrates how to build specialized AI agents that work together to handle different domains of user requests.
 
-https://screen.studio/share/RyohKHd9
+![Demo](./demo.gif)
 
 ## Overview
 
