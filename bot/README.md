@@ -47,9 +47,10 @@ A multi-agent conversational bot built with Botpress ADK using the **orchestrato
 ### Key Principles
 
 1. **Orchestrator talks to user** - Subagents never communicate directly with the user
-2. **Subagents do the work** - Each has its own tools and runs autonomously
+2. **Worker Mode** - Subagents run with `mode: "worker"` (no yielding, autonomous until exit)
 3. **Structured handoff** - Subagents return structured results, not conversation
 4. **Delegate-first** - For domain tasks, delegate immediately and let the specialist handle it
+5. **Live UI Updates** - Subagent execution is tracked with start/step/end messages
 
 ## Project Structure
 
@@ -82,24 +83,27 @@ The orchestrator is a `Conversation` handler that:
 - Responds to greetings and general questions directly
 - Delegates domain-specific tasks to specialist agents
 - Presents specialist results naturally to the user
-- Supports both chat and webchat channels
+- Sends UI step messages for subagent execution tracking
 
 ```typescript
 export default new Conversation({
   channel: ["chat.channel", "webchat.channel"],
-  handler: async ({ execute, conversation }) => {
-    // Store execute for subagents to use
+  handler: async ({ execute, conversation, channel }) => {
+    // Step function for UI updates
+    const step = (msg: string, data: StepData) => {
+      conversation.send({
+        type: "custom",
+        payload: { url: "subagent", name: msg, data: { ...data, ts: Date.now() } },
+      });
+    };
+
+    // Store execute and step for subagents to use
     context.set("execute", execute);
+    context.set("step", step);
 
     await execute({
       instructions: `...`,
-      tools: [
-        hrAgent.asTool(),
-        itAgent.asTool(),
-        salesAgent.asTool(),
-        financeAgent.asTool(),
-        docsAgent.asTool(),
-      ],
+      tools: [hrAgent.asTool(), itAgent.asTool(), ...],
     });
   },
 });
@@ -109,8 +113,9 @@ export default new Conversation({
 
 Each subagent:
 - Has its own instructions and tools
-- Runs in an isolated execute loop
+- Runs in **Worker Mode** (`mode: "worker"`) - no yielding, autonomous execution
 - Returns structured results via the `done` exit
+- Sends step messages (start/thinking/tool/end) for UI tracking
 
 ```typescript
 const myAgent = new SubAgent({
@@ -124,7 +129,16 @@ const myAgent = new SubAgent({
 tools: [myAgent.asTool()]
 ```
 
-### 3. Agent Output Schema
+### 3. Worker Mode
+
+Subagents run with `mode: "worker"` which means:
+- **No chat access** - Cannot see conversation transcript
+- **No yielding** - Cannot send messages directly to user
+- **Autonomous** - Runs until an Exit is called or max iterations reached
+
+This eliminates the need for manual "don't yield" instructions.
+
+### 4. Agent Output Schema
 
 All subagents return the same structure:
 
@@ -138,32 +152,66 @@ All subagents return the same structure:
 }
 ```
 
-## Reading Debug Logs
+## SubAgent UI
 
-Debug logs show agent activity in real-time:
+The frontend displays subagent execution with collapsible cards:
 
+### Running State
 ```
-[>] 🟡 HR ← book vacation
-[>]    [hr] 🔧 bookVacation({"employeeId":"123"}) → { success, confirmationNumber }
-[>] 🟢 HR → Vacation booked
+┌────────────────────────────────────────────────┐
+│ ⏳ DOCS → "what is a botpress table"           │
+│    └─ 💭 Searching knowledge base...           │
+└────────────────────────────────────────────────┘
+```
+
+### Completed State (Collapsed)
+```
+┌────────────────────────────────────────────────┐
+│ ✅ DOCS → "what is a botpress table" (3 steps) ▶│
+└────────────────────────────────────────────────┘
+```
+
+### Completed State (Expanded)
+```
+┌────────────────────────────────────────────────┐
+│ ✅ DOCS → "what is a botpress table" (3 steps) ▼│
+│    ├─ 💭 Searching knowledge base...           │
+│    ├─ 🔧 search_knowledge(...) → {...}         │
+│    └─ 💭 Constructing answer...                │
+└────────────────────────────────────────────────┘
 ```
 
 ### Status Icons
 
 | Icon | Meaning |
 |------|---------|
-| 🟡 | Agent called (pending) |
-| 🟢 | Success |
-| ⚪️ | Needs more input from user |
-| 🔴 | Error |
-| 🔧 | Tool executed |
+| ⏳ | Agent running |
+| ✅ | Success |
+| ⚠️ | Needs more input from user |
+| ❌ | Error |
+| 💭 | Thinking (comment trace) |
+| 🔧 | Tool call |
 
-### Log Format
+### Step Message Format
 
-```
-[>] 🟡 AGENT ← task           # Agent called with task
-[>]    [agent] 🔧 tool() → {} # Tool executed inside agent
-[>] 🟢 AGENT → result         # Agent completed successfully
+Messages are sent via `conversation.send()` with structured data:
+
+```typescript
+{
+  type: "custom",
+  payload: {
+    url: "subagent",
+    name: "⏳ DOCS → \"task...\"",  // Human readable
+    data: {
+      type: "start" | "thinking" | "tool" | "end",
+      executionId: "exec-123-abc",
+      agent: "docs",
+      task: "Explain what a Botpress table is",
+      stepCount: 3,  // Only on "end"
+      ts: 1234567890,
+    }
+  }
+}
 ```
 
 ## Knowledge Bases
@@ -203,8 +251,8 @@ When an agent has knowledge sources, it can retrieve relevant context during exe
 
 ```typescript
 // src/agents/finance.ts
-import { z } from "@botpress/runtime";
-import { Tool } from "llmz";
+import { z, Autonomous } from "@botpress/runtime";
+const { Tool } = Autonomous;
 import { SubAgent } from "../subagent";
 
 // Define tools

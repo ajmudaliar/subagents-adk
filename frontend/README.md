@@ -27,11 +27,15 @@ src/
 ├── main.tsx                   # React entry point
 ├── components/
 │   ├── TextRenderer.tsx       # Standard message bubble renderer
-│   └── CustomTextRenderer.tsx # Debug step indicator renderer
+│   ├── CustomTextRenderer.tsx # Routes custom messages to SubAgentCard
+│   └── SubAgentCard.tsx       # Collapsible subagent execution card
 ├── config/
 │   └── constants.ts           # Bot configuration (name, avatar, client ID)
+├── context/
+│   └── SubAgentContext.tsx    # Context for sharing subagent groups
 └── hooks/
-    └── useEnrichedMessages.ts # Message enrichment & sorting
+    ├── useEnrichedMessages.ts # Message enrichment, filtering & sorting
+    └── useSubAgentGroups.ts   # Groups subagent messages by executionId
 ```
 
 ## Features
@@ -41,24 +45,43 @@ src/
 The frontend uses `@botpress/webchat` to connect to the deployed bot:
 
 ```typescript
-import { useWebchat, Webchat, WebchatProvider } from "@botpress/webchat";
+import { useWebchat } from "@botpress/webchat";
 
-const client = useWebchat({ clientId: BOT_CLIENT_ID });
+const { client, messages, isTyping } = useWebchat({ clientId: CLIENT_ID });
 ```
 
-### Custom Message Renderers
+### SubAgent Execution Cards
 
-The UI includes custom renderers for different message types:
+Subagent execution is displayed as collapsible cards with:
+- **Running state**: Shows header + last step (live updating)
+- **Completed state**: Collapsed header with step count, click to expand
 
-- **TextRenderer**: Standard message bubbles using the default Botpress bubble component
-- **CustomTextRenderer**: Renders debug step indicators (messages with URL='step') showing agent execution status
+```
+┌────────────────────────────────────────────────┐
+│ ✅ DOCS → "what is a botpress table" (3 steps) ▶│
+└────────────────────────────────────────────────┘
+```
+
+### Message Grouping
+
+The `useSubAgentGroups` hook:
+- Groups messages by `executionId`
+- Messages with same `executionId` are rendered as a single card
+- Only "start" messages are rendered (others are included in the card)
 
 ### Message Enrichment
 
 The `useEnrichedMessages` hook:
+- Filters out non-start subagent messages (they're grouped into cards)
 - Adds direction (incoming/outgoing) to messages
 - Includes sender information
 - Sorts current turn messages by timestamp
+
+### Custom Message Renderers
+
+- **TextRenderer**: Standard message bubbles
+- **CustomTextRenderer**: Routes `url: "subagent"` to SubAgentCard
+- **SubAgentCard**: Collapsible card showing subagent execution steps
 
 ## Configuration
 

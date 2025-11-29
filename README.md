@@ -78,8 +78,9 @@ Then update `frontend/src/config/constants.ts` with your webchat client ID.
 
 - **Multi-Agent Architecture**: Specialist agents for HR, IT, Sales, Finance, and Documentation
 - **Orchestrator Pattern**: Central orchestrator routes requests and synthesizes responses
+- **Worker Mode**: Subagents run autonomously with `mode: "worker"` (no yielding)
 - **Knowledge Integration**: Docs agent uses knowledge bases for Botpress documentation
-- **Debug Logging**: Real-time visibility into agent execution with status indicators
+- **Live UI Updates**: Collapsible SubAgent cards with real-time step tracking
 - **Webchat Interface**: Modern React frontend with custom message renderers
 
 ## Documentation
@@ -91,9 +92,9 @@ Then update `frontend/src/config/constants.ts` with your webchat client ID.
 
 | Component | Technologies |
 |-----------|--------------|
-| **Bot** | Botpress ADK, TypeScript, llmz |
-| **Frontend** | React 19, Vite 7, TypeScript |
-| **AI Models** | Configurable via ADK (default: Cerebras) |
+| **Bot** | Botpress ADK, TypeScript, llmz (worker mode) |
+| **Frontend** | React 19, Vite 7, TypeScript, @botpress/webchat |
+| **AI Models** | Configurable via ADK |
 
 ## Learn More
 
