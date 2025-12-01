@@ -1,4 +1,4 @@
-import { Conversation, context } from "@botpress/runtime";
+import { Conversation } from "@botpress/runtime";
 import { hrAgent, itAgent, salesAgent, financeAgent, docsAgent } from "../agents";
 import type { StepData } from "../subagent";
 
@@ -37,12 +37,6 @@ export default new Conversation({
         return;
       }
     };
-
-    // Store execute and step in context for subagents to use
-    // @ts-ignore - HACK to access execute outside of Conversation Handler.
-    context.set("execute", execute);
-    // @ts-ignore - HACK to share step function with subagents.
-    context.set("step", step);
 
     await execute({
       instructions: `You are an orchestrator that routes user requests to specialist agents.
@@ -83,7 +77,13 @@ You: [Call hr_agent with task="book vacation" and context={ employeeId: "EMP123"
 HR returns: { success: true, result: "Vacation booked", data: { confirmationId: "VAC-123" } }
 You: "Your vacation has been booked! Confirmation: VAC-123"
 `,
-      tools: [hrAgent.asTool(), itAgent.asTool(), salesAgent.asTool(), financeAgent.asTool(), docsAgent.asTool()],
+      tools: [
+        hrAgent.asTool(execute, step),
+        itAgent.asTool(execute, step),
+        salesAgent.asTool(execute, step),
+        financeAgent.asTool(execute, step),
+        docsAgent.asTool(execute, step),
+      ],
     });
   },
 });

@@ -1,4 +1,4 @@
-import { Autonomous, context } from "@botpress/runtime";
+import { Autonomous } from "@botpress/runtime";
 import {
   type SubAgentConfig,
   type SubAgentOutput,
@@ -62,17 +62,15 @@ export class SubAgent {
    * Execute the subagent with a given task
    * Runs in Worker Mode (autonomous loop until exit)
    */
-  async run(input: { task: string; context?: Record<string, any> }): Promise<SubAgentOutput> {
+  async run(
+    input: { task: string; context?: Record<string, any> },
+    execute: Autonomous.ConvoExecuteFn,
+    step: StepFn
+  ): Promise<SubAgentOutput> {
     const executionId = generateExecutionId();
     const agentName = this.config.name;
     const task = input.task;
     let stepCount = 0;
-
-    // Get execute and step from context (set by orchestrator)
-    // @ts-ignore - HACK to access execute outside of Conversation Handler.
-    const execute = context.get("execute") as Autonomous.ConvoExecuteFn;
-    // @ts-ignore - HACK to access step function from orchestrator.
-    const step = context.get("step") as StepFn;
 
     // Base data for all steps
     const base = { executionId, agent: agentName, task };
@@ -176,20 +174,28 @@ return {
   }
 
   /**
-   * Convert this subagent to an Autonomous.Tool for use in orchestrator
-   * Similar to Action.asTool() pattern in ADK
+   * Creates a runner function with execute and step bound
    */
-  asTool(): Autonomous.Tool {
-    const self = this;
+  private createRunner(
+    execute: Autonomous.ConvoExecuteFn,
+    step: StepFn
+  ): (input: { task: string; context?: Record<string, any> }) => Promise<SubAgentOutput> {
+    return (input) => this.run(input, execute, step);
+  }
+
+  /**
+   * Convert this subagent to an Autonomous.Tool for use in orchestrator
+   * Accepts execute and step functions via dependency injection
+   */
+  asTool(execute: Autonomous.ConvoExecuteFn, step: StepFn): Autonomous.Tool {
+    const runner = this.createRunner(execute, step);
 
     return new Autonomous.Tool({
       name: `${this.config.name}_agent`,
       description: this.config.description,
       input: SubAgentInputSchema,
       output: SubAgentOutputSchema,
-      handler: async (input): Promise<SubAgentOutput> => {
-        return self.run(input);
-      },
+      handler: runner,
     });
   }
 }

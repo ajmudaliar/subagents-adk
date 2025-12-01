@@ -97,13 +97,14 @@ export default new Conversation({
       });
     };
 
-    // Store execute and step for subagents to use
-    context.set("execute", execute);
-    context.set("step", step);
-
     await execute({
       instructions: `...`,
-      tools: [hrAgent.asTool(), itAgent.asTool(), ...],
+      // Pass execute and step via dependency injection
+      tools: [
+        hrAgent.asTool(execute, step),
+        itAgent.asTool(execute, step),
+        ...
+      ],
     });
   },
 });
@@ -125,8 +126,8 @@ const myAgent = new SubAgent({
   tools: [tool1, tool2],
 });
 
-// Use in orchestrator
-tools: [myAgent.asTool()]
+// Use in orchestrator (pass execute and step for dependency injection)
+tools: [myAgent.asTool(execute, step)]
 ```
 
 ### 3. Worker Mode
@@ -321,13 +322,13 @@ export { docsAgent } from "./docs";
 // src/conversations/index.ts
 import { hrAgent, itAgent, salesAgent, financeAgent, docsAgent } from "../agents";
 
-// Update tools array:
+// Update tools array (pass execute and step for dependency injection):
 tools: [
-  hrAgent.asTool(),
-  itAgent.asTool(),
-  salesAgent.asTool(),
-  financeAgent.asTool(),
-  docsAgent.asTool(),
+  hrAgent.asTool(execute, step),
+  itAgent.asTool(execute, step),
+  salesAgent.asTool(execute, step),
+  financeAgent.asTool(execute, step),
+  docsAgent.asTool(execute, step),
   // Add your new agent here
 ],
 
@@ -381,7 +382,7 @@ await execute({
 - Increase `maxIterations` if task is complex
 
 ### "At least one model is required" error
-- Ensure `context.set("execute", execute)` is called before `execute()`
+- Ensure `execute` and `step` are passed to `asTool(execute, step)` for each subagent
 
 ## Learn More
 
