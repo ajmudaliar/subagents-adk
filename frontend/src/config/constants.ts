@@ -4,6 +4,6 @@ export const BOT_CONFIG = {
   description: "A multiagent AI assistant powered by Botpress.",
 } as const;
 
-// TODO: Update this with your bot's webchat client ID after deployment
-export const CLIENT_ID = "1e29643e-c829-43ca-8b85-6e67d599c812" as const;
+// Set VITE_CLIENT_ID in .env (see .env.example)
+export const CLIENT_ID = import.meta.env.VITE_CLIENT_ID as string;
     
